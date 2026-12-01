@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Download,
   Edit2,
+  Eye,
   Lock,
   Paperclip,
   Pin,
@@ -13,12 +15,81 @@ import {
   Unlock,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { uploadDocumentFile } from "@/lib/storage/client-upload";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea, Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { formatDateBR, formatBytes } from "@/lib/utils";
 import type { DocumentRecord, ForumPost, ForumTopic, RoleSlug } from "@/types/database";
+
+const IMAGE_EXTENSIONS = new Set(["jpg", "jpeg", "png"]);
+
+function AttachmentList({ items }: { items: DocumentRecord[] }) {
+  if (items.length === 0) return null;
+
+  return (
+    <div className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2.5 mt-3">
+      <p className="text-xs font-semibold uppercase text-slate-600 flex items-center gap-1.5">
+        <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+        Materiais anexados ({items.length})
+      </p>
+      <div className="space-y-2">
+        {items.map((doc) => {
+          const isImage = IMAGE_EXTENSIONS.has(doc.extension);
+          const isPdf = doc.extension === "pdf";
+          return (
+            <div
+              key={doc.id}
+              className="rounded border border-slate-200 bg-white p-2.5 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-slate-800 truncate">
+                  {doc.original_filename} ({formatBytes(doc.size_bytes)})
+                </span>
+                <div className="flex items-center gap-3 shrink-0">
+                  {isImage || isPdf ? (
+                    <a
+                      href={`/api/documents/${doc.id}/download?inline=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-slate-700 hover:text-navy-900 hover:underline"
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      Visualizar
+                    </a>
+                  ) : null}
+                  <a
+                    href={`/api/documents/${doc.id}/download`}
+                    className="inline-flex items-center gap-1 font-semibold text-navy-800 hover:underline"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    Baixar
+                  </a>
+                </div>
+              </div>
+              {isImage ? (
+                <a
+                  href={`/api/documents/${doc.id}/download?inline=1`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/api/documents/${doc.id}/download?inline=1`}
+                    alt={doc.title || doc.original_filename}
+                    className="max-h-72 rounded border border-slate-100 object-contain bg-slate-50"
+                  />
+                </a>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 interface TopicThreadProps {
   topic: ForumTopic;
@@ -32,13 +103,15 @@ interface TopicThreadProps {
 export function TopicThread({
   topic,
   initialPosts,
-  attachments,
+  attachments: initialAttachments,
   currentUserId,
   currentRole,
   isGroupAdmin = false,
 }: TopicThreadProps) {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [posts, setPosts] = useState(initialPosts);
+  const [attachments, setAttachments] = useState(initialAttachments);
   const [replyText, setReplyText] = useState("");
   const [replyFile, setReplyFile] = useState<File | null>(null);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
@@ -46,24 +119,39 @@ export function TopicThread({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setPosts(initialPosts);
+  }, [initialPosts]);
+
+  useEffect(() => {
+    setAttachments(initialAttachments);
+  }, [initialAttachments]);
+
   const canModerate =
     currentRole === "administrador" || currentRole === "moderador" || isGroupAdmin;
   const canEditTopic = canModerate || topic.author_id === currentUserId;
 
+  const topicAttachments = attachments.filter((doc) => !doc.forum_post_id);
+
   async function handleReply(e: React.FormEvent) {
     e.preventDefault();
-    if (!replyText.trim() || topic.is_locked) return;
+    if (topic.is_locked) return;
+    if (!replyText.trim() && !replyFile) {
+      setError("Escreva uma mensagem ou selecione um arquivo PDF/imagem para enviar.");
+      return;
+    }
     setBusy(true);
     setError(null);
 
     try {
       const supabase = getSupabaseBrowserClient();
+      const postContent = replyText.trim() || "Material anexado à discussão.";
       const { data: created, error: postError } = await supabase
         .from("forum_posts")
         .insert({
           topic_id: topic.id,
           author_id: currentUserId,
-          content: replyText.trim(),
+          content: postContent,
         })
         .select(
           "*, author:profiles(id, full_name, institution, academic_degree, avatar_path)"
@@ -75,24 +163,39 @@ export function TopicThread({
         return;
       }
 
+      setPosts((prev) => [...prev, created as ForumPost]);
+
       if (replyFile) {
-        const fd = new FormData();
-        fd.append("file", replyFile);
-        fd.append("title", replyFile.name);
-        fd.append("description", `Anexo em resposta do tópico: ${topic.title}`);
-        fd.append("access_scope", topic.group_id ? "group_only" : "all_members");
-        if (topic.group_id) fd.append("group_id", topic.group_id);
-        fd.append("forum_topic_id", topic.id);
-        fd.append("forum_post_id", created.id);
-        await fetch("/api/documents/upload", { method: "POST", body: fd });
+        const uploadRes = await uploadDocumentFile({
+          file: replyFile,
+          title: replyFile.name,
+          description: `Anexo em resposta do tópico: ${topic.title}`,
+          accessScope: topic.group_id ? "group_only" : "all_members",
+          groupId: topic.group_id,
+          forumTopicId: topic.id,
+          forumPostId: created.id,
+        });
+
+        if (!uploadRes.ok) {
+          setReplyText("");
+          setError(
+            `A resposta foi publicada, mas o anexo falhou: ${uploadRes.error}`
+          );
+          router.refresh();
+          return;
+        }
+
+        setAttachments((prev) => [...prev, uploadRes.document]);
       }
 
-      setPosts((prev) => [...prev, created as ForumPost]);
       setReplyText("");
       setReplyFile(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
       router.refresh();
     } catch {
-      setError("Erro ao enviar resposta.");
+      setError("Erro inesperado ao enviar resposta.");
     } finally {
       setBusy(false);
     }
@@ -224,32 +327,7 @@ export function TopicThread({
             {topic.content}
           </div>
 
-          {attachments.length > 0 ? (
-            <div className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2">
-              <p className="text-xs font-semibold uppercase text-slate-600 flex items-center gap-1.5">
-                <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-                Materiais anexados
-              </p>
-              <div className="space-y-1.5">
-                {attachments.map((doc) => (
-                  <div
-                    key={doc.id}
-                    className="flex items-center justify-between text-xs bg-white rounded border border-slate-200 px-3 py-2"
-                  >
-                    <span className="font-medium text-slate-800 truncate">
-                      {doc.original_filename} ({formatBytes(doc.size_bytes)})
-                    </span>
-                    <a
-                      href={`/api/documents/${doc.id}/download`}
-                      className="font-semibold text-navy-800 hover:underline shrink-0 ml-3"
-                    >
-                      Baixar
-                    </a>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
+          <AttachmentList items={topicAttachments} />
         </CardContent>
       </Card>
 
@@ -262,6 +340,7 @@ export function TopicThread({
         {posts.map((post) => {
           const author = Array.isArray(post.author) ? post.author[0] : post.author;
           const canEditPost = canModerate || post.author_id === currentUserId;
+          const postAttachments = attachments.filter((doc) => doc.forum_post_id === post.id);
 
           return (
             <Card key={post.id}>
@@ -329,9 +408,12 @@ export function TopicThread({
                     </div>
                   </div>
                 ) : (
-                  <p className="text-sm text-slate-800 whitespace-pre-line leading-relaxed">
-                    {post.content}
-                  </p>
+                  <>
+                    <p className="text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                      {post.content}
+                    </p>
+                    <AttachmentList items={postAttachments} />
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -348,19 +430,27 @@ export function TopicThread({
           <CardContent>
             <form onSubmit={handleReply} className="space-y-3">
               <Textarea
-                required
                 rows={4}
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
-                placeholder="Escreva sua contribuição acadêmica..."
+                placeholder="Escreva sua contribuição acadêmica (ou anexe um PDF/imagem abaixo)..."
               />
-              <Input
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx"
-                onChange={(e) => setReplyFile(e.target.files?.[0] ?? null)}
-              />
+              <div className="space-y-1">
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+                  Anexar PDF, imagem ou documento (até 20 MB)
+                </label>
+                <Input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx"
+                  onChange={(e) => setReplyFile(e.target.files?.[0] ?? null)}
+                />
+              </div>
               {error ? (
-                <p className="text-xs text-red-700">{error}</p>
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {error}
+                </div>
               ) : null}
               <Button type="submit" disabled={busy}>
                 <Send className="h-4 w-4" aria-hidden="true" />

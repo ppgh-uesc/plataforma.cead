@@ -13,22 +13,41 @@ export const ALLOWED_EXTENSIONS = [
 export type AllowedExtension = (typeof ALLOWED_EXTENSIONS)[number];
 
 export const EXTENSION_MIME_MAP: Record<AllowedExtension, string[]> = {
-  pdf: ["application/pdf"],
-  jpg: ["image/jpeg"],
-  jpeg: ["image/jpeg"],
-  png: ["image/png"],
+  pdf: [
+    "application/pdf",
+    "application/x-pdf",
+    "application/acrobat",
+    "applications/vnd.pdf",
+    "application/octet-stream",
+  ],
+  jpg: ["image/jpeg", "image/pjpeg", "image/jpg", "application/octet-stream"],
+  jpeg: ["image/jpeg", "image/pjpeg", "image/jpg", "application/octet-stream"],
+  png: ["image/png", "image/x-png", "application/octet-stream"],
   docx: [
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/zip",
+    "application/octet-stream",
   ],
   xlsx: [
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "application/zip",
+    "application/octet-stream",
   ],
   pptx: [
     "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "application/zip",
+    "application/octet-stream",
   ],
+};
+
+export const CANONICAL_MIME_MAP: Record<AllowedExtension, string> = {
+  pdf: "application/pdf",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
 export function getMaxFileBytes(): number {
@@ -65,18 +84,20 @@ export function verifyMagicBytes(ext: AllowedExtension, buffer: Buffer): boolean
   return false;
 }
 
-export function validateUploadBuffer(params: {
+export function validateUploadMetadata(params: {
   filename: string;
   mimeType: string;
-  buffer: Buffer;
-}): { ok: true; extension: AllowedExtension; mimeType: string; sha256: string } | { ok: false; error: string } {
-  const { filename, mimeType, buffer } = params;
+  sizeBytes: number;
+}):
+  | { ok: true; extension: AllowedExtension; mimeType: string }
+  | { ok: false; error: string } {
+  const { filename, mimeType, sizeBytes } = params;
   const maxBytes = getMaxFileBytes();
 
-  if (buffer.length === 0) {
+  if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
     return { ok: false, error: "O arquivo enviado está vazio." };
   }
-  if (buffer.length > maxBytes) {
+  if (sizeBytes > maxBytes) {
     const maxMb = (maxBytes / (1024 * 1024)).toFixed(0);
     return {
       ok: false,
@@ -92,26 +113,49 @@ export function validateUploadBuffer(params: {
     };
   }
 
+  const normalizedMime = mimeType.trim().toLowerCase();
   const allowedMimes = EXTENSION_MIME_MAP[ext];
-  if (mimeType && !allowedMimes.includes(mimeType)) {
+  if (normalizedMime && !allowedMimes.includes(normalizedMime)) {
     return {
       ok: false,
       error: `Tipo MIME (${mimeType}) incompatível com a extensão .${ext}.`,
     };
   }
 
-  if (!verifyMagicBytes(ext, buffer)) {
+  return {
+    ok: true,
+    extension: ext,
+    mimeType: CANONICAL_MIME_MAP[ext],
+  };
+}
+
+export function validateUploadBuffer(params: {
+  filename: string;
+  mimeType: string;
+  buffer: Buffer;
+}): { ok: true; extension: AllowedExtension; mimeType: string; sha256: string } | { ok: false; error: string } {
+  const metaCheck = validateUploadMetadata({
+    filename: params.filename,
+    mimeType: params.mimeType,
+    sizeBytes: params.buffer.length,
+  });
+
+  if (!metaCheck.ok) {
+    return metaCheck;
+  }
+
+  if (!verifyMagicBytes(metaCheck.extension, params.buffer)) {
     return {
       ok: false,
       error: "Assinatura binária do arquivo não corresponde ao formato declarado.",
     };
   }
 
-  const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
+  const sha256 = crypto.createHash("sha256").update(params.buffer).digest("hex");
   return {
     ok: true,
-    extension: ext,
-    mimeType: allowedMimes[0],
+    extension: metaCheck.extension,
+    mimeType: metaCheck.mimeType,
     sha256,
   };
 }

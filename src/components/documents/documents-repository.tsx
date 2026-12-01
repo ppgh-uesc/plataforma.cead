@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { uploadDocumentFile } from "@/lib/storage/client-upload";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -73,30 +74,21 @@ export function DocumentsRepository({
     setError(null);
 
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("title", title.trim() || file.name);
-      fd.append("description", description.trim());
-      if (categoryId) fd.append("category_id", categoryId);
-      fd.append("access_scope", lockedGroupId ? "group_only" : accessScope);
-      if (lockedGroupId) {
-        fd.append("group_id", lockedGroupId);
-      } else if (accessScope === "group_only" && groupId) {
-        fd.append("group_id", groupId);
-      }
-
-      const res = await fetch("/api/documents/upload", {
-        method: "POST",
-        body: fd,
+      const result = await uploadDocumentFile({
+        file,
+        title: title.trim() || file.name,
+        description: description.trim(),
+        categoryId: categoryId || null,
+        accessScope: lockedGroupId ? "group_only" : accessScope,
+        groupId: lockedGroupId ? lockedGroupId : accessScope === "group_only" ? groupId || null : null,
       });
-      const json = await res.json();
 
-      if (!res.ok) {
-        setError(json.error ?? "Não foi possível enviar o arquivo.");
+      if (!result.ok) {
+        setError(result.error);
         return;
       }
 
-      setDocs((prev) => [json.document as DocumentRecord, ...prev]);
+      setDocs((prev) => [result.document, ...prev]);
       setTitle("");
       setDescription("");
       setFile(null);

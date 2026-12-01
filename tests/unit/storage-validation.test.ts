@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { validateUploadBuffer } from "../../src/lib/storage/validation";
+import {
+  validateUploadBuffer,
+  validateUploadMetadata,
+} from "../../src/lib/storage/validation";
 
 describe("Validação segura de uploads", () => {
   it("aceita PDF válido com assinatura %PDF", () => {
@@ -60,5 +63,25 @@ describe("Validação segura de uploads", () => {
       buffer: docxBuf,
     });
     expect(docxRes.ok).toBe(true);
+  });
+
+  it("valida metadados de upload assinado e normaliza variações de MIME", () => {
+    const pdfMeta = validateUploadMetadata({
+      filename: "tese.PDF",
+      mimeType: "application/octet-stream",
+      sizeBytes: 8 * 1024 * 1024,
+    });
+    expect(pdfMeta.ok).toBe(true);
+    if (pdfMeta.ok) {
+      expect(pdfMeta.extension).toBe("pdf");
+      expect(pdfMeta.mimeType).toBe("application/pdf");
+    }
+
+    const tooLarge = validateUploadMetadata({
+      filename: "pesado.pdf",
+      mimeType: "application/pdf",
+      sizeBytes: 25 * 1024 * 1024,
+    });
+    expect(tooLarge.ok).toBe(false);
   });
 });
