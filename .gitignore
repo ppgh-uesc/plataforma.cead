@@ -1,0 +1,27 @@
+# Dependências
+node_modules/
+.pnp
+.pnp.*
+.yarn/*
+
+# Next.js
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Ambiente e Segredos
+.env
+.env*.local
+
+# Armazenamento local privado (NUNCA versionar arquivos de usuários)
+/storage_local/
+
+# Logs e testes
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+coverage/
+.vercel
+.DS_Store
+Thumbs.db
