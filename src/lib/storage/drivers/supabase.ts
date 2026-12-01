@@ -6,7 +6,8 @@ export class SupabaseStorageProvider implements StorageProvider {
   readonly bucket: string;
 
   constructor(bucket?: string) {
-    this.bucket = bucket ?? process.env.STORAGE_SUPABASE_BUCKET ?? "cead-documentos";
+    this.bucket =
+      bucket?.trim() || process.env.STORAGE_SUPABASE_BUCKET?.trim() || "cead-documentos";
   }
 
   private async ensurePrivateBucket() {

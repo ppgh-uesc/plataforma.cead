@@ -99,32 +99,42 @@ export async function POST(request: NextRequest) {
     }
 
     const safeName = sanitizeFilename(meta.filename);
-    const { data: inserted, error: insertError } = await supabase
-      .from("documents")
-      .insert({
-        title: meta.title,
-        description: meta.description,
-        category_id: meta.category_id ?? null,
-        group_id: meta.group_id ?? null,
-        access_scope: meta.access_scope,
-        storage_provider: "supabase",
-        storage_key: meta.storageKey,
-        original_filename: safeName,
-        extension: check.extension,
-        mime_type: check.mimeType,
-        size_bytes: meta.sizeBytes,
-        checksum_sha256: null,
-        uploaded_by: ctx.userId,
-        forum_topic_id: meta.forum_topic_id ?? null,
-        forum_post_id: meta.forum_post_id ?? null,
-      })
-      .select("*")
-      .single();
+    // Separa INSERT e SELECT para evitar conflito com RLS can_access_document() dentro do RETURNING *
+    const { error: insertError } = await supabase.from("documents").insert({
+      title: meta.title,
+      description: meta.description,
+      category_id: meta.category_id ?? null,
+      group_id: meta.group_id ?? null,
+      access_scope: meta.access_scope,
+      storage_provider: "supabase",
+      storage_key: meta.storageKey,
+      original_filename: safeName,
+      extension: check.extension,
+      mime_type: check.mimeType,
+      size_bytes: meta.sizeBytes,
+      checksum_sha256: null,
+      uploaded_by: ctx.userId,
+      forum_topic_id: meta.forum_topic_id ?? null,
+      forum_post_id: meta.forum_post_id ?? null,
+    });
 
     if (insertError) {
       await storage.delete(meta.storageKey);
       return NextResponse.json(
         { error: `Erro ao registrar documento: ${insertError.message}` },
+        { status: 500 }
+      );
+    }
+
+    const { data: inserted, error: selectError } = await supabase
+      .from("documents")
+      .select("*")
+      .eq("storage_key", meta.storageKey)
+      .single();
+
+    if (selectError || !inserted) {
+      return NextResponse.json(
+        { error: `Documento enviado, mas houve falha ao carregar os metadados.` },
         { status: 500 }
       );
     }

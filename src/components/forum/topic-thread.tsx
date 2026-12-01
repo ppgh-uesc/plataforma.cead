@@ -177,10 +177,19 @@ export function TopicThread({
         });
 
         if (!uploadRes.ok) {
-          setReplyText("");
-          setError(
-            `A resposta foi publicada, mas o anexo falhou: ${uploadRes.error}`
-          );
+          if (!replyText.trim()) {
+            await supabase
+              .from("forum_posts")
+              .update({ deleted_at: new Date().toISOString() })
+              .eq("id", created.id);
+            setPosts((prev) => prev.filter((p) => p.id !== created.id));
+            setError(`Não foi possível anexar o arquivo: ${uploadRes.error}`);
+          } else {
+            setReplyText("");
+            setError(
+              `A resposta foi publicada, mas o anexo falhou: ${uploadRes.error}`
+            );
+          }
           router.refresh();
           return;
         }
