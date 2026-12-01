@@ -66,6 +66,8 @@ export function CmsManager({
   const [newsSummary, setNewsSummary] = useState("");
   const [newsContent, setNewsContent] = useState("");
   const [newsLocation, setNewsLocation] = useState("");
+  const [newsEventDate, setNewsEventDate] = useState("");
+  const [editingDates, setEditingDates] = useState<Record<string, string>>({});
 
   // 3. Projetos
   const [projects, setProjects] = useState(initialProjects);
@@ -135,6 +137,7 @@ export function CmsManager({
         summary: newsSummary.trim(),
         content: newsContent.trim(),
         kind: newsKind,
+        event_date: newsEventDate ? `${newsEventDate}T09:00:00-03:00` : null,
         event_location: newsLocation.trim() || null,
         author_id: userId,
         is_published: true,
@@ -148,7 +151,26 @@ export function CmsManager({
       setNewsSummary("");
       setNewsContent("");
       setNewsLocation("");
+      setNewsEventDate("");
       notify("Notícia/evento publicado no portal.");
+    }
+  }
+
+  async function updateNewsEventDate(itemId: string, dateValue: string) {
+    const supabase = getSupabaseBrowserClient();
+    const isoDate = dateValue ? `${dateValue}T09:00:00-03:00` : null;
+    const { data, error } = await supabase
+      .from("news")
+      .update({ event_date: isoDate })
+      .eq("id", itemId)
+      .select("*")
+      .single();
+
+    if (data && !error) {
+      setNews((prev) => prev.map((item) => (item.id === itemId ? (data as NewsItem) : item)));
+      notify("Data do evento atualizada no portal.");
+    } else if (error) {
+      notify(`Erro ao atualizar data: ${error.message}`);
     }
   }
 
@@ -436,27 +458,58 @@ export function CmsManager({
                   </Select>
                 </div>
                 <Input required placeholder="Resumo breve" value={newsSummary} onChange={(e) => setNewsSummary(e.target.value)} />
-                <Input placeholder="Local do evento (opcional)" value={newsLocation} onChange={(e) => setNewsLocation(e.target.value)} />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input
+                    type="date"
+                    aria-label="Data do evento"
+                    value={newsEventDate}
+                    onChange={(e) => setNewsEventDate(e.target.value)}
+                  />
+                  <Input placeholder="Local do evento (opcional)" value={newsLocation} onChange={(e) => setNewsLocation(e.target.value)} />
+                </div>
                 <Textarea required rows={4} placeholder="Conteúdo completo" value={newsContent} onChange={(e) => setNewsContent(e.target.value)} />
                 <Button type="submit"><Plus className="h-4 w-4" aria-hidden="true" />Publicar</Button>
               </form>
             </CardContent>
           </Card>
 
-          {news.map((item) => (
-            <Card key={item.id}>
-              <CardContent className="p-4 flex items-center justify-between gap-3">
-                <div>
-                  <Badge variant="navy" className="capitalize mr-2">{item.kind}</Badge>
-                  <span className="font-semibold text-sm">{item.title}</span>
-                  <p className="text-xs text-slate-500 mt-1">{item.summary}</p>
-                </div>
-                <Button variant="ghost" size="sm" onClick={() => deleteRecord("news", item.id, () => setNews((p) => p.filter((x) => x.id !== item.id)))}>
-                  <Trash2 className="h-4 w-4 text-red-700" aria-hidden="true" />
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
+          {news.map((item) => {
+            const currentDateInput =
+              editingDates[item.id] ?? (item.event_date ? item.event_date.slice(0, 10) : "");
+            return (
+              <Card key={item.id}>
+                <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <Badge variant="navy" className="capitalize mr-2">{item.kind}</Badge>
+                    <span className="font-semibold text-sm">{item.title}</span>
+                    <p className="text-xs text-slate-500 mt-1">{item.summary}</p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <Input
+                        type="date"
+                        className="w-40 h-8 text-xs"
+                        value={currentDateInput}
+                        onChange={(e) =>
+                          setEditingDates((prev) => ({ ...prev, [item.id]: e.target.value }))
+                        }
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => updateNewsEventDate(item.id, currentDateInput)}
+                      >
+                        <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                        Salvar data
+                      </Button>
+                    </div>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => deleteRecord("news", item.id, () => setNews((p) => p.filter((x) => x.id !== item.id)))}>
+                    <Trash2 className="h-4 w-4 text-red-700" aria-hidden="true" />
+                  </Button>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       ) : null}
 

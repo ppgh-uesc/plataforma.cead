@@ -121,7 +121,7 @@ INSERT INTO public.news (title, slug, summary, content, kind, event_date, event_
     'Levantamento participativo de acervos institucionais e comunitários coordenado pelo Setor de Acervos e Documentação do CEAD.',
     'Atividade integrante do Planejamento Anual de Atividades (PAA) do CEAD UESC.\n\nCoordenação: Setor de Acervos e Documentação do CEAD.\nHorário: 9h às 17h.\nModalidade: Planejamento Anual presencial e virtual.',
     'evento',
-    '2026-08-15T09:00:00-03:00',
+    '2027-03-15T09:00:00-03:00',
     'Sala CEAD / UESC + plataforma virtual',
     true,
     '2026-07-01T10:00:00-03:00'
@@ -132,7 +132,7 @@ INSERT INTO public.news (title, slug, summary, content, kind, event_date, event_
     'Formação continuada promovida pelo Núcleo de Extensão CEAD (carga horária: 8h).',
     'Oficina voltada a docentes e pesquisadores sobre metodologias e fontes para o ensino das Leis 10.639/03 e 11.645/08.\n\nFacilitadores: Prof. Flávio Gonçalves, Profa. Laila Brichta.\nParceria: Núcleo de Extensão CEAD | Carga horária: 8h.',
     'evento',
-    '2026-09-22T09:00:00-03:00',
+    '2027-04-22T09:00:00-03:00',
     'Núcleo de Extensão CEAD — UESC',
     true,
     '2026-07-02T10:00:00-03:00'
@@ -143,7 +143,7 @@ INSERT INTO public.news (title, slug, summary, content, kind, event_date, event_
     'Workshop presencial aberto a pesquisadores, professores da rede básica e comunidade no Auditório Jorge Amado – UESC.',
     'Público-alvo: pesquisadores, professores da rede básica e comunidade em geral.\nLocal: Auditório Jorge Amado – UESC.\nModalidade: Presencial.',
     'evento',
-    '2026-10-10T09:00:00-03:00',
+    '2027-05-10T09:00:00-03:00',
     'Auditório Jorge Amado – UESC',
     true,
     '2026-07-03T10:00:00-03:00'
