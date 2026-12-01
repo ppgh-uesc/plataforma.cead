@@ -8,6 +8,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { TurnstileWidget } from "@/components/security/turnstile-widget";
 
 export default function CadastroPage() {
   const router = useRouter();
@@ -18,6 +19,8 @@ export default function CadastroPage() {
   const [researchArea, setResearchArea] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -44,6 +47,7 @@ export default function CadastroPage() {
         password,
         options: {
           emailRedirectTo: `${window.location.origin}/api/auth/callback?next=/aguardando-aprovacao`,
+          captchaToken: turnstileToken || undefined,
           data: {
             full_name: fullName.trim(),
             institution: institution.trim(),
@@ -70,6 +74,7 @@ export default function CadastroPage() {
       setError(err instanceof Error ? err.message : "Falha ao registrar solicitação.");
     } finally {
       setLoading(false);
+      setTurnstileReset((prev) => prev + 1);
     }
   }
 
@@ -198,6 +203,8 @@ export default function CadastroPage() {
               {success}
             </div>
           ) : null}
+
+          <TurnstileWidget onTokenChange={setTurnstileToken} resetCounter={turnstileReset} />
 
           <Button type="submit" className="w-full" disabled={loading}>
             <UserPlus className="h-4 w-4" aria-hidden="true" />

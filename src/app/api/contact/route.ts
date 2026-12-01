@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { verifyTurnstileToken } from "@/lib/security/turnstile";
 
 const contactSchema = z.object({
   sender_name: z.string().trim().min(3, "Informe seu nome completo.").max(120),
@@ -9,19 +11,22 @@ const contactSchema = z.object({
   subject: z.string().trim().min(4, "Informe o assunto.").max(160),
   message: z.string().trim().min(10, "A mensagem deve ter ao menos 10 caracteres.").max(3000),
   website: z.string().max(0).optional(), // honeypot
+  turnstileToken: z.string().optional(),
 });
-
-// Rate limit simples em memória por instância (complementado por Turnstile em produção)
-const ipCooldown = new Map<string, number>();
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-    const now = Date.now();
-    const lastHit = ipCooldown.get(ip) ?? 0;
-    if (now - lastHit < 15_000) {
+    const ip = getClientIp(request);
+    const rate = await checkRateLimit({
+      scope: "contact",
+      identifier: ip,
+      maxHits: 4,
+      windowSeconds: 60,
+    });
+
+    if (!rate.allowed) {
       return NextResponse.json(
-        { error: "Aguarde alguns segundos antes de enviar outra mensagem." },
+        { error: "Muitas tentativas em sequência. Aguarde um minuto antes de enviar outra mensagem." },
         { status: 429 }
       );
     }
@@ -38,6 +43,11 @@ export async function POST(request: NextRequest) {
 
     if (parsed.data.website && parsed.data.website.length > 0) {
       return NextResponse.json({ ok: true });
+    }
+
+    const turnstile = await verifyTurnstileToken(parsed.data.turnstileToken, ip);
+    if (!turnstile.ok) {
+      return NextResponse.json({ error: turnstile.error }, { status: 400 });
     }
 
     if (!isSupabaseConfigured()) {
@@ -67,7 +77,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    ipCooldown.set(ip, now);
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Requisição inválida." }, { status: 400 });

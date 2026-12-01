@@ -3,6 +3,10 @@ import { getCurrentSessionProfile, recordAuditLog } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getStorageProvider } from "@/lib/storage/provider";
+import {
+  assertSafePublicHttpsUrl,
+  sanitizeContentDispositionFilename,
+} from "@/lib/security/url-guard";
 import type { StorageProviderKind } from "@/types/database";
 
 export async function GET(
@@ -122,11 +126,13 @@ export async function GET(
           return NextResponse.redirect(dl.signedUrl);
         }
         if (dl.mode === "buffer" && dl.buffer) {
+          const safeName = sanitizeContentDispositionFilename(`${point.id}.jpg`, "ponto.jpg");
           return new NextResponse(new Uint8Array(dl.buffer), {
             status: 200,
             headers: {
               "Content-Type": "image/jpeg",
-              "Content-Disposition": `attachment; filename="${point.id}.jpg"`,
+              "Content-Disposition": `attachment; filename="${safeName}"`,
+              "X-Content-Type-Options": "nosniff",
               "Cache-Control": "private, no-store",
             },
           });
@@ -134,13 +140,19 @@ export async function GET(
       }
 
       if (point.imagem_url) {
-        const imgRes = await fetch(point.imagem_url);
+        const safeUrl = assertSafePublicHttpsUrl(point.imagem_url);
+        const imgRes = await fetch(safeUrl.toString(), { redirect: "error" });
+        if (!imgRes.ok) {
+          return NextResponse.json({ error: "Imagem indisponível." }, { status: 404 });
+        }
         const buf = await imgRes.arrayBuffer();
+        const safeName = sanitizeContentDispositionFilename(`${point.id}.jpg`, "ponto.jpg");
         return new NextResponse(buf, {
           status: 200,
           headers: {
             "Content-Type": imgRes.headers.get("content-type") ?? "image/jpeg",
-            "Content-Disposition": `attachment; filename="${point.id}.jpg"`,
+            "Content-Disposition": `attachment; filename="${safeName}"`,
+            "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
           },
         });
@@ -190,11 +202,16 @@ export async function GET(
         return NextResponse.redirect(dl.signedUrl);
       }
       if (dl.mode === "buffer" && dl.buffer) {
+        const safeName = sanitizeContentDispositionFilename(
+          doc.original_filename ?? "documento.pdf",
+          "documento.pdf"
+        );
         return new NextResponse(new Uint8Array(dl.buffer), {
           status: 200,
           headers: {
             "Content-Type": doc.mime_type ?? "application/pdf",
-            "Content-Disposition": `attachment; filename="${doc.original_filename ?? "documento.pdf"}"`,
+            "Content-Disposition": `attachment; filename="${safeName}"`,
+            "X-Content-Type-Options": "nosniff",
             "Cache-Control": "private, no-store",
           },
         });
@@ -202,7 +219,8 @@ export async function GET(
     }
 
     if (doc.external_url) {
-      return NextResponse.redirect(doc.external_url);
+      const safeUrl = assertSafePublicHttpsUrl(doc.external_url);
+      return NextResponse.redirect(safeUrl.toString());
     }
 
     return NextResponse.json({ error: "Arquivo indisponível." }, { status: 404 });

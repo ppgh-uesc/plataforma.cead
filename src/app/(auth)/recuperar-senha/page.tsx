@@ -7,9 +7,12 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { TurnstileWidget } from "@/components/security/turnstile-widget";
 
 export default function RecuperarSenhaPage() {
   const [email, setEmail] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -24,6 +27,7 @@ export default function RecuperarSenhaPage() {
       const supabase = getSupabaseBrowserClient();
       const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: `${window.location.origin}/api/auth/callback?next=/redefinir-senha`,
+        captchaToken: turnstileToken || undefined,
       });
       if (resetError) {
         setError(resetError.message);
@@ -37,6 +41,7 @@ export default function RecuperarSenhaPage() {
       setError(err instanceof Error ? err.message : "Erro ao solicitar recuperação de senha.");
     } finally {
       setLoading(false);
+      setTurnstileReset((prev) => prev + 1);
     }
   }
 
@@ -75,6 +80,8 @@ export default function RecuperarSenhaPage() {
               {message}
             </div>
           ) : null}
+
+          <TurnstileWidget onTokenChange={setTurnstileToken} resetCounter={turnstileReset} />
 
           <Button type="submit" className="w-full" disabled={loading}>
             <Mail className="h-4 w-4" aria-hidden="true" />

@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ProfileEditorForm } from "@/components/private/profile-editor-form";
+import { MfaEnrollmentPanel } from "@/components/private/mfa-enrollment-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -33,17 +34,31 @@ export default async function MeuPerfilPage() {
       </header>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Dados Acadêmicos e Biografia</CardTitle>
-            <CardDescription>
-              Essas informações identificam você no fórum, mensagens, grupos e repositório.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ProfileEditorForm profile={ctx.profile} />
-          </CardContent>
-        </Card>
+        <div className="space-y-6 lg:col-span-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Dados Acadêmicos e Biografia</CardTitle>
+              <CardDescription>
+                Essas informações identificam você no fórum, mensagens, grupos e repositório.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ProfileEditorForm profile={ctx.profile} />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Segurança da Conta (2FA)</CardTitle>
+              <CardDescription>
+                Adicione uma segunda camada de proteção contra invasão de senha.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <MfaEnrollmentPanel />
+            </CardContent>
+          </Card>
+        </div>
 
         <div className="space-y-6">
           <Card>

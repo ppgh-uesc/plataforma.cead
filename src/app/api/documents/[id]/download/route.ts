@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentSessionProfile } from "@/lib/auth/session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getStorageProvider } from "@/lib/storage/provider";
+import { sanitizeContentDispositionFilename } from "@/lib/security/url-guard";
 
 const PREVIEWABLE_EXTENSIONS = new Set(["pdf", "jpg", "jpeg", "png"]);
 
@@ -48,9 +49,13 @@ export async function GET(
     }
 
     if (result.mode === "buffer" && result.buffer) {
+      const safeName = sanitizeContentDispositionFilename(
+        doc.original_filename,
+        "documento"
+      );
       const disposition = allowInline
-        ? `inline; filename="${doc.original_filename}"`
-        : `attachment; filename="${doc.original_filename}"`;
+        ? `inline; filename="${safeName}"`
+        : `attachment; filename="${safeName}"`;
 
       return new NextResponse(new Uint8Array(result.buffer), {
         status: 200,

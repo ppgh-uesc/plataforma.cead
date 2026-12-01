@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getStorageProvider } from "@/lib/storage/provider";
+import { assertSafePublicHttpsUrl } from "@/lib/security/url-guard";
 import type { StorageProviderKind } from "@/types/database";
 
 async function streamFromStorage(
@@ -71,7 +72,8 @@ export async function GET(
       }
 
       if (point.imagem_url) {
-        const imgRes = await fetch(point.imagem_url);
+        const safeUrl = assertSafePublicHttpsUrl(point.imagem_url);
+        const imgRes = await fetch(safeUrl.toString(), { redirect: "error" });
         if (!imgRes.ok) {
           return NextResponse.json({ error: "Imagem indisponível." }, { status: 404 });
         }

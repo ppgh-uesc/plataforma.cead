@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { TurnstileWidget } from "@/components/security/turnstile-widget";
 import { Send } from "lucide-react";
 
 export function ContactForm() {
@@ -11,6 +12,8 @@ export function ContactForm() {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [honeypot, setHoneypot] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -29,6 +32,7 @@ export function ContactForm() {
           subject,
           message,
           website: honeypot,
+          turnstileToken,
         }),
       });
       const data = await res.json();
@@ -48,6 +52,7 @@ export function ContactForm() {
       setFeedback({ type: "err", text: "Erro de conexão ao enviar sua mensagem." });
     } finally {
       setLoading(false);
+      setTurnstileReset((prev) => prev + 1);
     }
   }
 
@@ -139,6 +144,8 @@ export function ContactForm() {
           {feedback.text}
         </div>
       ) : null}
+
+      <TurnstileWidget onTokenChange={setTurnstileToken} resetCounter={turnstileReset} />
 
       <Button type="submit" disabled={loading}>
         <Send className="h-4 w-4" aria-hidden="true" />

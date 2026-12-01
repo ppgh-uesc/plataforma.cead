@@ -71,6 +71,24 @@ export async function requireAdmin(): Promise<AuthenticatedContext> {
   if (ctx.profile.role_slug !== "administrador") {
     redirect("/dashboard?erro=somente-administrador");
   }
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.nextLevel === "aal2" && aal?.currentLevel !== "aal2") {
+      redirect("/login?erro=mfa-necessario&next=/admin");
+    }
+  } catch (err) {
+    // Re-throw Next.js redirects; only ignore unexpected client errors
+    if (err instanceof Error && err.message === "NEXT_REDIRECT") {
+      throw err;
+    }
+    const maybeDigest = (err as { digest?: string } | null)?.digest;
+    if (typeof maybeDigest === "string" && maybeDigest.startsWith("NEXT_REDIRECT")) {
+      throw err;
+    }
+  }
+
   return ctx;
 }
 

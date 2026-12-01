@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Lock, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
+import { TurnstileWidget } from "@/components/security/turnstile-widget";
 
 interface DownloadRequestModalProps {
   targetType: "document" | "point_image";
@@ -22,6 +23,8 @@ export function DownloadRequestModal({
   const [email, setEmail] = useState("");
   const [institution, setInstitution] = useState("");
   const [justification, setJustification] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -42,11 +45,13 @@ export function DownloadRequestModal({
           requester_email: email,
           requester_institution: institution,
           justification,
+          turnstileToken,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
         setFeedback({ type: "err", text: json.error ?? "Erro ao registrar solicitação." });
+        setTurnstileReset((prev) => prev + 1);
       } else {
         setFeedback({
           type: "ok",
@@ -143,6 +148,10 @@ export function DownloadRequestModal({
             >
               {feedback.text}
             </div>
+          ) : null}
+
+          {feedback?.type !== "ok" ? (
+            <TurnstileWidget onTokenChange={setTurnstileToken} resetCounter={turnstileReset} />
           ) : null}
 
           <div className="flex justify-end gap-2 pt-2">

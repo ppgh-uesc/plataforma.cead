@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getStorageProvider } from "@/lib/storage/provider";
 import { getStorageQuotaStatus } from "@/lib/storage/quota";
 import { validateUploadBuffer } from "@/lib/storage/validation";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { formatBytes, sanitizeFilename } from "@/lib/utils";
 
 const metadataSchema = z.object({
@@ -23,6 +24,19 @@ export async function POST(request: NextRequest) {
     const ctx = await getCurrentSessionProfile();
     if (!ctx || ctx.profile.status !== "approved") {
       return NextResponse.json({ error: "Acesso não autorizado." }, { status: 401 });
+    }
+
+    const rate = await checkRateLimit({
+      scope: "doc-upload",
+      identifier: `${ctx.userId}:${getClientIp(request)}`,
+      maxHits: 20,
+      windowSeconds: 300,
+    });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Muitos envios em sequência. Aguarde alguns minutos antes de enviar novos arquivos." },
+        { status: 429 }
+      );
     }
 
     const formData = await request.formData();

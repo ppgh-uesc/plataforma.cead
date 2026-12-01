@@ -3,6 +3,8 @@ import { z } from "zod";
 import { getCurrentSessionProfile } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { verifyTurnstileToken } from "@/lib/security/turnstile";
 
 const requestSchema = z.object({
   target_type: z.enum(["document", "point_image"]),
@@ -16,6 +18,7 @@ const requestSchema = z.object({
     .trim()
     .min(10, "Descreva a finalidade acadêmica (mín. 10 caracteres).")
     .max(2000),
+  turnstileToken: z.string().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -27,6 +30,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const ip = getClientIp(request);
+    const rate = await checkRateLimit({
+      scope: "atlas-request",
+      identifier: ip,
+      maxHits: 6,
+      windowSeconds: 300,
+    });
+
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Limite de solicitações atingido temporariamente. Aguarde alguns minutos." },
+        { status: 429 }
+      );
+    }
+
     const body = await request.json();
     const parsed = requestSchema.safeParse(body);
     if (!parsed.success) {
@@ -34,6 +52,11 @@ export async function POST(request: NextRequest) {
         { error: parsed.error.issues[0]?.message ?? "Dados inválidos." },
         { status: 400 }
       );
+    }
+
+    const turnstile = await verifyTurnstileToken(parsed.data.turnstileToken, ip);
+    if (!turnstile.ok) {
+      return NextResponse.json({ error: turnstile.error }, { status: 400 });
     }
 
     const data = parsed.data;
