@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Database, Lock, Plus, Shield, Trash2, Unlock, X } from "lucide-react";
+import { Check, Copy, Database, Lock, MapPin, Pencil, Plus, Save, Shield, Trash2, Unlock, X } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { ATLAS_CATEGORIES, ATLAS_DOC_TYPES } from "@/lib/atlas-data";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,20 @@ import { Badge } from "@/components/ui/badge";
 import { formatDateBR, slugify } from "@/lib/utils";
 import rawSeed from "@/data/atlas-seed.json";
 import type { AtlasDocument, AtlasDownloadRequest, AtlasPoint } from "@/types/database";
+
+function parseCoordinate(raw: string, min: number, max: number): number | null {
+  const normalized = raw.trim().replace(",", ".");
+  if (!normalized) return null;
+  const num = Number(normalized);
+  if (!Number.isFinite(num) || num < min || num > max) return null;
+  return num;
+}
+
+function splitGoogleMapsCoords(raw: string): [string, string] | null {
+  const match = raw.trim().match(/^(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)$/);
+  if (!match) return null;
+  return [match[1].replace(",", "."), match[2].replace(",", ".")];
+}
 
 export function AtlasAdminManager({
   initialPoints,
@@ -54,6 +68,14 @@ export function AtlasAdminManager({
   const [ptDesc, setPtDesc] = useState("");
   const [ptFile, setPtFile] = useState<File | null>(null);
   const [ptProtected, setPtProtected] = useState(true);
+  const [editingPointId, setEditingPointId] = useState<string | null>(null);
+  const [editPtName, setEditPtName] = useState("");
+  const [editPtCidade, setEditPtCidade] = useState("");
+  const [editPtUf, setEditPtUf] = useState("");
+  const [editPtLat, setEditPtLat] = useState("");
+  const [editPtLon, setEditPtLon] = useState("");
+  const [editPtPeriodo, setEditPtPeriodo] = useState("");
+  const [editPtDesc, setEditPtDesc] = useState("");
 
   async function handleImportSeed() {
     setBusy(true);
@@ -222,6 +244,15 @@ export function AtlasAdminManager({
 
   async function handleCreatePoint(e: React.FormEvent) {
     e.preventDefault();
+    const parsedLat = parseCoordinate(ptLat, -90, 90);
+    const parsedLon = parseCoordinate(ptLon, -180, 180);
+    if (parsedLat === null || parsedLon === null) {
+      setStatusMsg(
+        "Coordenadas inválidas. Use formato decimal (ex.: Latitude -14.7985 e Longitude -39.0335)."
+      );
+      return;
+    }
+
     setBusy(true);
     setStatusMsg(null);
 
@@ -251,8 +282,8 @@ export function AtlasAdminManager({
           categoria: ptCat,
           categoria_label: catMeta.label,
           cor: catMeta.cor,
-          lat: Number(ptLat) || -14.2,
-          lon: Number(ptLon) || -51.9,
+          lat: parsedLat,
+          lon: parsedLon,
           cidade: ptCidade.trim(),
           uf: ptUf.trim().toUpperCase(),
           periodo: ptPeriodo.trim(),
@@ -277,6 +308,61 @@ export function AtlasAdminManager({
       setPtDesc("");
       setPtFile(null);
       setStatusMsg("Ponto adicionado ao Atlas.");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEditPoint(point: AtlasPoint) {
+    setEditingPointId(point.id);
+    setEditPtName(point.nome);
+    setEditPtCidade(point.cidade);
+    setEditPtUf(point.uf);
+    setEditPtLat(String(point.lat));
+    setEditPtLon(String(point.lon));
+    setEditPtPeriodo(point.periodo ?? "");
+    setEditPtDesc(point.descricao ?? "");
+    setStatusMsg(null);
+  }
+
+  async function handleSavePointEdit(pointId: string) {
+    const parsedLat = parseCoordinate(editPtLat, -90, 90);
+    const parsedLon = parseCoordinate(editPtLon, -180, 180);
+    if (parsedLat === null || parsedLon === null) {
+      setStatusMsg(
+        "Coordenadas inválidas. Use formato decimal (ex.: Latitude -14.7985 e Longitude -39.0335)."
+      );
+      return;
+    }
+
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { data, error } = await supabase
+        .from("atlas_points")
+        .update({
+          nome: editPtName.trim(),
+          cidade: editPtCidade.trim(),
+          uf: editPtUf.trim().toUpperCase(),
+          lat: parsedLat,
+          lon: parsedLon,
+          periodo: editPtPeriodo.trim(),
+          descricao: editPtDesc.trim(),
+        })
+        .eq("id", pointId)
+        .select("*")
+        .single();
+
+      if (error || !data) {
+        setStatusMsg(error?.message ?? "Erro ao atualizar ponto.");
+        return;
+      }
+
+      setPoints((prev) => prev.map((p) => (p.id === pointId ? (data as AtlasPoint) : p)));
+      setEditingPointId(null);
+      setStatusMsg("Localização e dados do ponto atualizados no Atlas.");
       router.refresh();
     } finally {
       setBusy(false);
@@ -640,9 +726,17 @@ export function AtlasAdminManager({
                   />
                   <Input
                     required
-                    placeholder="Latitude"
+                    placeholder="Latitude (ou cole lat, lon)"
                     value={ptLat}
-                    onChange={(e) => setPtLat(e.target.value)}
+                    onChange={(e) => {
+                      const pair = splitGoogleMapsCoords(e.target.value);
+                      if (pair) {
+                        setPtLat(pair[0]);
+                        setPtLon(pair[1]);
+                      } else {
+                        setPtLat(e.target.value);
+                      }
+                    }}
                   />
                   <Input
                     required
@@ -698,30 +792,121 @@ export function AtlasAdminManager({
           <div className="space-y-2.5">
             {points.map((pt) => (
               <Card key={pt.id}>
-                <CardContent className="p-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="navy">{pt.categoria_label}</Badge>
-                      {pt.imagem_protegida ? (
-                        <Badge variant="warning" className="gap-1">
-                          <Shield className="h-3 w-3" aria-hidden="true" />
-                          Imagem Protegida
-                        </Badge>
-                      ) : null}
-                      <span className="font-semibold text-sm">{pt.nome}</span>
+                <CardContent className="p-4 space-y-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="navy">{pt.categoria_label}</Badge>
+                        {pt.imagem_protegida ? (
+                          <Badge variant="warning" className="gap-1">
+                            <Shield className="h-3 w-3" aria-hidden="true" />
+                            Imagem Protegida
+                          </Badge>
+                        ) : null}
+                        <span className="font-semibold text-sm">{pt.nome}</span>
+                      </div>
+                      <p className="text-xs text-slate-500">
+                        {pt.cidade}, {pt.uf} • {pt.periodo} • ({pt.lat.toFixed(4)}, {pt.lon.toFixed(4)})
+                      </p>
                     </div>
-                    <p className="text-xs text-slate-500">
-                      {pt.cidade}, {pt.uf} • {pt.periodo}
-                    </p>
+
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          editingPointId === pt.id ? setEditingPointId(null) : startEditPoint(pt)
+                        }
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        {editingPointId === pt.id ? "Cancelar" : "Editar"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => togglePointProtection(pt)}
+                      >
+                        {pt.imagem_protegida ? "Desproteger imagem" : "Proteger imagem"}
+                      </Button>
+                    </div>
                   </div>
 
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => togglePointProtection(pt)}
-                  >
-                    {pt.imagem_protegida ? "Desproteger imagem" : "Proteger imagem"}
-                  </Button>
+                  {editingPointId === pt.id ? (
+                    <div className="rounded-md border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+                      <p className="text-xs font-semibold text-navy-900 flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                        Editar coordenadas e dados (pode colar &ldquo;lat, lon&rdquo; do Google Maps na Latitude)
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <Input
+                          placeholder="Nome do ponto"
+                          value={editPtName}
+                          onChange={(e) => setEditPtName(e.target.value)}
+                        />
+                        <Input
+                          placeholder="Período histórico"
+                          value={editPtPeriodo}
+                          onChange={(e) => setEditPtPeriodo(e.target.value)}
+                        />
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-4">
+                        <Input
+                          placeholder="Cidade"
+                          value={editPtCidade}
+                          onChange={(e) => setEditPtCidade(e.target.value)}
+                        />
+                        <Input
+                          maxLength={2}
+                          placeholder="UF"
+                          value={editPtUf}
+                          onChange={(e) => setEditPtUf(e.target.value)}
+                        />
+                        <Input
+                          placeholder="Latitude"
+                          value={editPtLat}
+                          onChange={(e) => {
+                            const pair = splitGoogleMapsCoords(e.target.value);
+                            if (pair) {
+                              setEditPtLat(pair[0]);
+                              setEditPtLon(pair[1]);
+                            } else {
+                              setEditPtLat(e.target.value);
+                            }
+                          }}
+                        />
+                        <Input
+                          placeholder="Longitude"
+                          value={editPtLon}
+                          onChange={(e) => setEditPtLon(e.target.value)}
+                        />
+                      </div>
+                      <Textarea
+                        rows={2}
+                        placeholder="Descrição histórica"
+                        value={editPtDesc}
+                        onChange={(e) => setEditPtDesc(e.target.value)}
+                      />
+                      <div className="flex gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => handleSavePointEdit(pt.id)}
+                        >
+                          <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                          Salvar alterações
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEditingPointId(null)}
+                        >
+                          Cancelar
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             ))}
