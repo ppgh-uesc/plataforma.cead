@@ -8,10 +8,10 @@ const CONTENT_SECURITY_POLICY = [
   "object-src 'none'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com https://upload.wikimedia.org",
+  "img-src 'self' data: blob: https://*.supabase.co https://*.backblazeb2.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com https://upload.wikimedia.org",
   "font-src 'self' data:",
-  "media-src 'self' blob: https://*.supabase.co",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com",
+  "media-src 'self' blob: https://*.supabase.co https://*.backblazeb2.com",
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.backblazeb2.com https://challenges.cloudflare.com",
   "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://challenges.cloudflare.com",
   "upgrade-insecure-requests",
 ].join("; ");

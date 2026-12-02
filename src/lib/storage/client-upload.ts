@@ -42,19 +42,36 @@ export async function uploadDocumentFile(
       };
     }
 
-    if (prepJson?.mode === "signed") {
-      const supabase = getSupabaseBrowserClient();
-      const { error: uploadError } = await supabase.storage
-        .from(prepJson.bucket)
-        .uploadToSignedUrl(prepJson.path, prepJson.token, input.file, {
-          contentType: prepJson.mimeType || input.file.type || "application/octet-stream",
+    if (prepJson?.mode === "s3_signed" || prepJson?.mode === "signed") {
+      if (prepJson.mode === "s3_signed") {
+        const putRes = await fetch(prepJson.signedUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type": prepJson.mimeType || input.file.type || "application/octet-stream",
+          },
+          body: input.file,
         });
 
-      if (uploadError) {
-        return {
-          ok: false,
-          error: `Falha ao enviar arquivo ao armazenamento: ${uploadError.message}`,
-        };
+        if (!putRes.ok) {
+          return {
+            ok: false,
+            error: `Falha ao enviar arquivo ao armazenamento S3 (HTTP ${putRes.status}). Verifique o CORS do bucket.`,
+          };
+        }
+      } else {
+        const supabase = getSupabaseBrowserClient();
+        const { error: uploadError } = await supabase.storage
+          .from(prepJson.bucket)
+          .uploadToSignedUrl(prepJson.path, prepJson.token, input.file, {
+            contentType: prepJson.mimeType || input.file.type || "application/octet-stream",
+          });
+
+        if (uploadError) {
+          return {
+            ok: false,
+            error: `Falha ao enviar arquivo ao armazenamento: ${uploadError.message}`,
+          };
+        }
       }
 
       const finRes = await fetch("/api/documents/finalize-upload", {

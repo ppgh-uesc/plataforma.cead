@@ -1,6 +1,7 @@
 import { Download, HardDrive, AlertTriangle } from "lucide-react";
 import { requireAdmin } from "@/lib/auth/session";
 import { getStorageQuotaStatus } from "@/lib/storage/quota";
+import { resolveStorageProviderKind } from "@/lib/storage/provider";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { formatBytes } from "@/lib/utils";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminStoragePage() {
   await requireAdmin();
   const quota = await getStorageQuotaStatus();
-  const provider = process.env.STORAGE_PROVIDER ?? "local";
+  const provider = resolveStorageProviderKind();
 
   return (
     <div className="space-y-6 max-w-4xl">

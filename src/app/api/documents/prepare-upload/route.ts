@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getCurrentSessionProfile } from "@/lib/auth/session";
 import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 import { SupabaseStorageProvider } from "@/lib/storage/drivers/supabase";
+import { S3StorageProvider } from "@/lib/storage/drivers/s3";
 import { resolveStorageProviderKind } from "@/lib/storage/provider";
 import { getStorageQuotaStatus } from "@/lib/storage/quota";
 import { validateUploadMetadata } from "@/lib/storage/validation";
@@ -94,29 +95,42 @@ export async function POST(request: NextRequest) {
     }
 
     const providerKind = resolveStorageProviderKind();
-    if (providerKind !== "supabase" || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return NextResponse.json({ mode: "direct" });
-    }
-
     const now = new Date();
     const yyyy = String(now.getUTCFullYear());
     const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
     const safeName = sanitizeFilename(meta.filename);
     const storageKey = `docs/${yyyy}/${mm}/${crypto.randomUUID()}-${safeName}`;
 
-    const supabaseStorage = new SupabaseStorageProvider();
-    const signed = await supabaseStorage.createSignedUpload(storageKey);
+    if (providerKind === "s3") {
+      const s3 = new S3StorageProvider();
+      const signedUrl = await s3.createSignedPutUpload(storageKey, check.mimeType);
+      return NextResponse.json({
+        mode: "s3_signed",
+        storageKey,
+        signedUrl,
+        safeName,
+        extension: check.extension,
+        mimeType: check.mimeType,
+      });
+    }
 
-    return NextResponse.json({
-      mode: "signed",
-      bucket: supabaseStorage.bucket,
-      storageKey,
-      path: signed.path,
-      token: signed.token,
-      safeName,
-      extension: check.extension,
-      mimeType: check.mimeType,
-    });
+    if (providerKind === "supabase" && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const supabaseStorage = new SupabaseStorageProvider();
+      const signed = await supabaseStorage.createSignedUpload(storageKey);
+
+      return NextResponse.json({
+        mode: "signed",
+        bucket: supabaseStorage.bucket,
+        storageKey,
+        path: signed.path,
+        token: signed.token,
+        safeName,
+        extension: check.extension,
+        mimeType: check.mimeType,
+      });
+    }
+
+    return NextResponse.json({ mode: "direct" });
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Erro ao preparar envio." },

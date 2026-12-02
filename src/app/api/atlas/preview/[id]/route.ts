@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { getStorageProvider } from "@/lib/storage/provider";
+import { getStorageProvider, resolveStorageProviderKind } from "@/lib/storage/provider";
 import { assertSafePublicHttpsUrl } from "@/lib/security/url-guard";
 import type { StorageProviderKind } from "@/types/database";
 
@@ -62,7 +62,7 @@ export async function GET(
       }
 
       if (point.imagem_storage_key) {
-        const providerKind = (process.env.STORAGE_PROVIDER ?? "supabase") as StorageProviderKind;
+        const providerKind = resolveStorageProviderKind();
         return await streamFromStorage(
           providerKind,
           point.imagem_storage_key,

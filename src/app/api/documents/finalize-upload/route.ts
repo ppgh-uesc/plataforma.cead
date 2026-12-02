@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentSessionProfile, recordAuditLog } from "@/lib/auth/session";
 import { SupabaseStorageProvider } from "@/lib/storage/drivers/supabase";
+import { S3StorageProvider } from "@/lib/storage/drivers/s3";
+import { resolveStorageProviderKind } from "@/lib/storage/provider";
 import { getStorageQuotaStatus } from "@/lib/storage/quota";
 import { validateUploadMetadata, verifyMagicBytes } from "@/lib/storage/validation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -88,7 +90,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const storage = new SupabaseStorageProvider();
+    const providerKind = resolveStorageProviderKind();
+    if (providerKind !== "s3" && providerKind !== "supabase") {
+      return NextResponse.json(
+        { error: "Provedor de armazenamento não suporta finalização assinada." },
+        { status: 400 }
+      );
+    }
+
+    const storage =
+      providerKind === "s3" ? new S3StorageProvider() : new SupabaseStorageProvider();
     const headerBytes = await storage.readHeaderBytes(meta.storageKey, 32);
     if (!verifyMagicBytes(check.extension, headerBytes)) {
       await storage.delete(meta.storageKey);
@@ -106,7 +117,7 @@ export async function POST(request: NextRequest) {
       category_id: meta.category_id ?? null,
       group_id: meta.group_id ?? null,
       access_scope: meta.access_scope,
-      storage_provider: "supabase",
+      storage_provider: providerKind,
       storage_key: meta.storageKey,
       original_filename: safeName,
       extension: check.extension,
@@ -148,7 +159,7 @@ export async function POST(request: NextRequest) {
         title: meta.title,
         size_bytes: meta.sizeBytes,
         access_scope: meta.access_scope,
-        provider: "supabase",
+        provider: providerKind,
       },
     });
 
